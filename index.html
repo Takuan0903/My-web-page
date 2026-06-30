@@ -1,0 +1,463 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Mini Space Shooter</title>
+  <style>
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      margin: 0;
+      min-height: 100vh;
+      display: grid;
+      place-items: center;
+      background: #101420;
+      color: #f5f7fb;
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    }
+
+    .game-wrap {
+      width: min(94vw, 760px);
+      padding: 18px;
+    }
+
+    header {
+      display: flex;
+      align-items: end;
+      justify-content: space-between;
+      gap: 14px;
+      margin-bottom: 12px;
+    }
+
+    h1 {
+      margin: 0;
+      font-size: clamp(24px, 4vw, 42px);
+      line-height: 1;
+      letter-spacing: 0;
+    }
+
+    .score-board {
+      display: flex;
+      gap: 10px;
+      flex-wrap: wrap;
+      justify-content: flex-end;
+      font-weight: 700;
+    }
+
+    .pill {
+      padding: 8px 12px;
+      border: 1px solid #2f3a5e;
+      border-radius: 8px;
+      background: #171d30;
+    }
+
+    .stage {
+      position: relative;
+      overflow: hidden;
+      border: 1px solid #2f3a5e;
+      border-radius: 8px;
+      background: #070a12;
+      box-shadow: 0 20px 55px rgba(0, 0, 0, 0.32);
+    }
+
+    canvas {
+      display: block;
+      width: 100%;
+      aspect-ratio: 4 / 3;
+      background:
+        radial-gradient(circle at 20% 20%, rgba(95, 183, 255, 0.16), transparent 26%),
+        radial-gradient(circle at 78% 32%, rgba(255, 96, 136, 0.12), transparent 24%),
+        linear-gradient(180deg, #0a1020, #090b12 70%);
+    }
+
+    .overlay {
+      position: absolute;
+      inset: 0;
+      display: grid;
+      place-items: center;
+      padding: 24px;
+      text-align: center;
+      background: rgba(7, 10, 18, 0.72);
+    }
+
+    .panel {
+      width: min(92%, 430px);
+      padding: 24px;
+      border: 1px solid #3d4b79;
+      border-radius: 8px;
+      background: rgba(18, 24, 42, 0.94);
+    }
+
+    .panel h2 {
+      margin: 0 0 10px;
+      font-size: 28px;
+    }
+
+    .panel p {
+      margin: 8px 0;
+      color: #cbd4f4;
+      line-height: 1.6;
+    }
+
+    button {
+      margin-top: 14px;
+      padding: 12px 18px;
+      border: 0;
+      border-radius: 8px;
+      background: #4da3ff;
+      color: #07101e;
+      font-weight: 800;
+      cursor: pointer;
+    }
+
+    button:hover {
+      background: #79bbff;
+    }
+
+    .controls {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 8px;
+      margin-top: 10px;
+    }
+
+    .touch-btn {
+      display: none;
+      user-select: none;
+      text-align: center;
+      padding: 12px;
+      border: 1px solid #2f3a5e;
+      border-radius: 8px;
+      background: #171d30;
+      color: #eef3ff;
+      font-weight: 800;
+    }
+
+    .help {
+      margin: 10px 0 0;
+      color: #aeb9dc;
+      font-size: 14px;
+      line-height: 1.6;
+    }
+
+    @media (max-width: 640px) {
+      header {
+        align-items: start;
+        flex-direction: column;
+      }
+
+      .score-board {
+        justify-content: flex-start;
+      }
+
+      .touch-btn {
+        display: block;
+      }
+    }
+  </style>
+</head>
+<body>
+  <main class="game-wrap">
+    <header>
+      <div>
+        <h1>Mini Space Shooter</h1>
+        <p class="help">矢印キー・WASDで移動、スペースでショット。敵に当たるとライフが減ります。</p>
+      </div>
+      <div class="score-board">
+        <div class="pill">Score: <span id="score">0</span></div>
+        <div class="pill">Life: <span id="life">3</span></div>
+      </div>
+    </header>
+
+    <section class="stage">
+      <canvas id="game" width="800" height="600" aria-label="シューティングゲーム画面"></canvas>
+      <div class="overlay" id="overlay">
+        <div class="panel">
+          <h2 id="overlayTitle">Ready?</h2>
+          <p id="overlayText">敵を避けながら撃ち落とそう。</p>
+          <p>操作: 移動 = 矢印キー / WASD、ショット = スペース</p>
+          <button id="startButton">Start Game</button>
+        </div>
+      </div>
+    </section>
+
+    <div class="controls" aria-label="スマホ用操作ボタン">
+      <div class="touch-btn" data-key="left">←</div>
+      <div class="touch-btn" data-key="fire">FIRE</div>
+      <div class="touch-btn" data-key="right">→</div>
+    </div>
+  </main>
+
+  <script>
+    const canvas = document.getElementById("game");
+    const ctx = canvas.getContext("2d");
+    const scoreEl = document.getElementById("score");
+    const lifeEl = document.getElementById("life");
+    const overlay = document.getElementById("overlay");
+    const overlayTitle = document.getElementById("overlayTitle");
+    const overlayText = document.getElementById("overlayText");
+    const startButton = document.getElementById("startButton");
+
+    const keys = {
+      left: false,
+      right: false,
+      up: false,
+      down: false,
+      fire: false
+    };
+
+    let player;
+    let bullets;
+    let enemies;
+    let stars;
+    let score;
+    let life;
+    let playing = false;
+    let lastTime = 0;
+    let enemyTimer = 0;
+    let fireTimer = 0;
+
+    function resetGame() {
+      player = {
+        x: canvas.width / 2,
+        y: canvas.height - 70,
+        w: 42,
+        h: 42,
+        speed: 360
+      };
+      bullets = [];
+      enemies = [];
+      stars = Array.from({ length: 80 }, () => ({
+        x: Math.random() * canvas.width,
+        y: Math.random() * canvas.height,
+        size: Math.random() * 2 + 1,
+        speed: Math.random() * 80 + 40
+      }));
+      score = 0;
+      life = 3;
+      enemyTimer = 0;
+      fireTimer = 0;
+      updateHud();
+    }
+
+    function updateHud() {
+      scoreEl.textContent = score;
+      lifeEl.textContent = life;
+    }
+
+    function startGame() {
+      resetGame();
+      playing = true;
+      overlay.style.display = "none";
+      lastTime = performance.now();
+      requestAnimationFrame(loop);
+    }
+
+    function endGame() {
+      playing = false;
+      overlayTitle.textContent = "Game Over";
+      overlayText.textContent = `スコアは ${score} 点。もう一度挑戦しよう。`;
+      startButton.textContent = "Retry";
+      overlay.style.display = "grid";
+    }
+
+    function spawnEnemy() {
+      const size = Math.random() * 18 + 28;
+      enemies.push({
+        x: Math.random() * (canvas.width - size),
+        y: -size,
+        w: size,
+        h: size,
+        speed: Math.random() * 90 + 95
+      });
+    }
+
+    function shoot() {
+      bullets.push({
+        x: player.x,
+        y: player.y - 24,
+        w: 6,
+        h: 18,
+        speed: 520
+      });
+    }
+
+    function rectsHit(a, b) {
+      return (
+        a.x - a.w / 2 < b.x + b.w / 2 &&
+        a.x + a.w / 2 > b.x - b.w / 2 &&
+        a.y - a.h / 2 < b.y + b.h / 2 &&
+        a.y + a.h / 2 > b.y - b.h / 2
+      );
+    }
+
+    function update(dt) {
+      stars.forEach((star) => {
+        star.y += star.speed * dt;
+        if (star.y > canvas.height) {
+          star.y = 0;
+          star.x = Math.random() * canvas.width;
+        }
+      });
+
+      const dx = (keys.right ? 1 : 0) - (keys.left ? 1 : 0);
+      const dy = (keys.down ? 1 : 0) - (keys.up ? 1 : 0);
+      player.x += dx * player.speed * dt;
+      player.y += dy * player.speed * dt;
+      player.x = Math.max(player.w / 2, Math.min(canvas.width - player.w / 2, player.x));
+      player.y = Math.max(player.h / 2, Math.min(canvas.height - player.h / 2, player.y));
+
+      fireTimer -= dt;
+      if (keys.fire && fireTimer <= 0) {
+        shoot();
+        fireTimer = 0.18;
+      }
+
+      enemyTimer -= dt;
+      if (enemyTimer <= 0) {
+        spawnEnemy();
+        enemyTimer = Math.max(0.28, 0.82 - score * 0.003);
+      }
+
+      bullets.forEach((bullet) => {
+        bullet.y -= bullet.speed * dt;
+      });
+      bullets = bullets.filter((bullet) => bullet.y + bullet.h > 0);
+
+      enemies.forEach((enemy) => {
+        enemy.y += enemy.speed * dt;
+      });
+
+      for (let e = enemies.length - 1; e >= 0; e--) {
+        const enemy = enemies[e];
+        let destroyed = false;
+
+        for (let b = bullets.length - 1; b >= 0; b--) {
+          if (rectsHit(enemy, bullets[b])) {
+            bullets.splice(b, 1);
+            enemies.splice(e, 1);
+            score += 10;
+            destroyed = true;
+            updateHud();
+            break;
+          }
+        }
+
+        if (!destroyed && rectsHit(enemy, player)) {
+          enemies.splice(e, 1);
+          life -= 1;
+          updateHud();
+          if (life <= 0) {
+            endGame();
+            return;
+          }
+        } else if (!destroyed && enemy.y - enemy.h / 2 > canvas.height) {
+          enemies.splice(e, 1);
+          life -= 1;
+          updateHud();
+          if (life <= 0) {
+            endGame();
+            return;
+          }
+        }
+      }
+    }
+
+    function drawPlayer() {
+      ctx.save();
+      ctx.translate(player.x, player.y);
+      ctx.fillStyle = "#4da3ff";
+      ctx.beginPath();
+      ctx.moveTo(0, -26);
+      ctx.lineTo(24, 22);
+      ctx.lineTo(0, 12);
+      ctx.lineTo(-24, 22);
+      ctx.closePath();
+      ctx.fill();
+      ctx.fillStyle = "#ffffff";
+      ctx.fillRect(-4, -8, 8, 16);
+      ctx.restore();
+    }
+
+    function draw() {
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+      ctx.fillStyle = "#dce8ff";
+      stars.forEach((star) => {
+        ctx.globalAlpha = 0.35 + star.size * 0.18;
+        ctx.fillRect(star.x, star.y, star.size, star.size);
+      });
+      ctx.globalAlpha = 1;
+
+      bullets.forEach((bullet) => {
+        ctx.fillStyle = "#8dffcb";
+        ctx.fillRect(bullet.x - bullet.w / 2, bullet.y - bullet.h / 2, bullet.w, bullet.h);
+      });
+
+      enemies.forEach((enemy) => {
+        ctx.fillStyle = "#ff5977";
+        ctx.beginPath();
+        ctx.roundRect(enemy.x, enemy.y, enemy.w, enemy.h, 8);
+        ctx.fill();
+        ctx.fillStyle = "#ffd2dc";
+        ctx.fillRect(enemy.x + enemy.w * 0.25, enemy.y + enemy.h * 0.35, enemy.w * 0.5, 4);
+      });
+
+      drawPlayer();
+    }
+
+    function loop(now) {
+      if (!playing) {
+        return;
+      }
+      const dt = Math.min((now - lastTime) / 1000, 0.033);
+      lastTime = now;
+      update(dt);
+      draw();
+      requestAnimationFrame(loop);
+    }
+
+    function setKey(code, isDown) {
+      if (code === "ArrowLeft" || code === "KeyA") keys.left = isDown;
+      if (code === "ArrowRight" || code === "KeyD") keys.right = isDown;
+      if (code === "ArrowUp" || code === "KeyW") keys.up = isDown;
+      if (code === "ArrowDown" || code === "KeyS") keys.down = isDown;
+      if (code === "Space") keys.fire = isDown;
+    }
+
+    window.addEventListener("keydown", (event) => {
+      setKey(event.code, true);
+      if (["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", "Space"].includes(event.code)) {
+        event.preventDefault();
+      }
+    });
+
+    window.addEventListener("keyup", (event) => {
+      setKey(event.code, false);
+    });
+
+    document.querySelectorAll(".touch-btn").forEach((button) => {
+      const key = button.dataset.key;
+      const press = (event) => {
+        event.preventDefault();
+        keys[key] = true;
+      };
+      const release = (event) => {
+        event.preventDefault();
+        keys[key] = false;
+      };
+      button.addEventListener("pointerdown", press);
+      button.addEventListener("pointerup", release);
+      button.addEventListener("pointercancel", release);
+      button.addEventListener("pointerleave", release);
+    });
+
+    startButton.addEventListener("click", startGame);
+    resetGame();
+    draw();
+  </script>
+</body>
+</html>
